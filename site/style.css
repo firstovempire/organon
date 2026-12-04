@@ -601,4 +601,73 @@ body:not([data-route="today"]) .rank-box .rk-bar,body:not([data-route="today"]) 
 .film-body .field{margin-top:12px}
 .film-body label{line-height:1.5}
 .roman{color:var(--red);font-family:var(--display)}
-.login{display:grid;gap:18px;max-width:380px;margin:40px auto}
+
+/* ---------- врата: вход и режим наблюдателя ---------- */
+body.gated{overflow:hidden}
+.gate{position:fixed;inset:0;z-index:100;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(420px,1fr);background:var(--bg);transition:opacity .6s ease}
+.gate.leaving{opacity:0;pointer-events:none}
+.gate-art{position:relative;overflow:hidden;background:#0E0C0B}
+.gate-art img{position:absolute;inset:-3%;width:106%;height:106%;object-fit:cover;object-position:50% 42%;
+  animation:emerge 2.4s ease-out both,drift 60s ease-in-out 2.4s infinite alternate}
+/* сияние розы мерцает, края уходят в бархат и плавно перетекают в страницу */
+.gate-scrim{position:absolute;inset:0;background:
+  radial-gradient(circle at 50% 42%,rgba(237,227,209,.10) 0,transparent 32%),
+  radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(11,10,9,.85) 100%),
+  linear-gradient(90deg,transparent 70%,var(--bg) 100%);animation:glow 7s ease-in-out infinite alternate}
+.gate-page{position:relative;display:grid;place-items:center;padding:64px 56px;overflow-y:auto;
+  border-left:1px solid var(--line)}
+.gate-page::before{content:"";position:absolute;inset:22px;border:1px solid var(--line);pointer-events:none}
+.gate-page::after{content:"";position:absolute;inset:29px;border:1px solid rgba(237,227,209,.06);pointer-events:none}
+.gate-inner{width:100%;max-width:400px;display:grid;justify-items:center;text-align:center}
+.gate-inner>*{animation:rise .9s ease-out both}
+.gate-inner>:nth-child(2){animation-delay:.15s}.gate-inner>:nth-child(3){animation-delay:.3s}
+.gate-inner>:nth-child(4),.gate-inner>:nth-child(5){animation-delay:.45s}
+.gate-inner>:nth-child(n+6){animation-delay:.6s}
+.gate-eyebrow{font-family:var(--display);font-size:15px;letter-spacing:.42em;color:var(--ash);text-transform:uppercase;margin-bottom:14px;padding-left:.42em}
+.gate-brand{font-family:var(--display);font-weight:400;font-size:clamp(68px,6.4vw,104px);line-height:.95;letter-spacing:.03em;margin:0;
+  text-shadow:0 0 42px rgba(237,227,209,.18)}
+.gate-rule{width:220px;height:1px;margin:26px 0 22px;position:relative;
+  background:linear-gradient(90deg,transparent,var(--line-2) 30%,var(--line-2) 70%,transparent)}
+.gate-rule i{position:absolute;left:50%;top:50%;width:11px;height:11px;background:var(--red);transform:translate(-50%,-50%) rotate(45deg);
+  box-shadow:0 0 0 5px var(--bg),0 0 0 6px rgba(224,70,76,.45)}
+.gate-motto{font-family:var(--goth);font-size:34px;line-height:1.1;color:var(--ink)}
+.gate-ru{font-style:italic;font-size:17px;color:var(--muted);margin:6px 0 40px}
+.gate-form{width:100%;display:grid;gap:26px}
+.gate-field{position:relative;display:block;text-align:left}
+.gate-field input{width:100%;background:transparent;border:0;border-bottom:1px solid var(--line-2);border-radius:0;
+  padding:22px 2px 8px;font:20px var(--body);color:var(--ink);outline:none;transition:border-color .3s}
+.gate-field span{position:absolute;left:2px;top:20px;font-family:var(--display);font-size:20px;letter-spacing:.06em;color:var(--ash);
+  pointer-events:none;transition:top .25s,font-size .25s,color .25s}
+.gate-field input:focus{border-bottom-color:var(--red)}
+.gate-field input:focus+span,.gate-field input:not(:placeholder-shown)+span{top:0;font-size:14px;letter-spacing:.2em;color:var(--red)}
+.gate-field input:-webkit-autofill{-webkit-text-fill-color:var(--ink);transition:background-color 9999s}
+.gate-err{font-style:italic;font-size:17px;color:var(--red);text-align:left}
+.gate-enter{justify-self:center;margin-top:8px;min-width:220px;padding:13px 40px;cursor:pointer;background:var(--red-soft);color:var(--ink);
+  border:1px solid var(--red);font-family:var(--display);font-size:22px;letter-spacing:.14em;position:relative;transition:background .3s,box-shadow .3s}
+.gate-enter::before,.gate-enter::after{content:"";position:absolute;top:50%;width:7px;height:7px;background:var(--red);transform:translateY(-50%) rotate(45deg)}
+.gate-enter::before{left:-4px}.gate-enter::after{right:-4px}
+.gate-enter:hover{background:rgba(224,70,76,.24);box-shadow:0 0 28px rgba(224,70,76,.25)}
+.gate-enter:disabled{opacity:.6;cursor:wait}
+.gate-or{width:100%;display:flex;align-items:center;gap:16px;margin:34px 0 22px;color:var(--ash);font-style:italic;font-size:16px}
+.gate-or::before,.gate-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.gate-viewer{display:grid;gap:2px;justify-items:center;background:transparent;border:0;cursor:pointer;color:var(--muted);padding:6px 12px;transition:color .3s}
+.gate-viewer-t{font-family:var(--display);font-size:20px;letter-spacing:.08em;border-bottom:1px solid var(--line-2);padding-bottom:2px;transition:border-color .3s}
+.gate-viewer-s{font-style:italic;font-size:15px;color:var(--ash)}
+.gate-viewer:hover{color:var(--ink)}.gate-viewer:hover .gate-viewer-t{border-bottom-color:var(--ink)}
+.gate-cap{margin-top:48px;font-size:13px;line-height:1.45;color:var(--ash);font-style:italic;max-width:320px}
+@keyframes drift{from{transform:scale(1) rotate(0)}to{transform:scale(1.06) rotate(.6deg)}}
+@keyframes glow{from{opacity:.85}to{opacity:1}}
+@media (max-width:900px){
+  .gate{grid-template-columns:1fr;grid-template-rows:38vh auto;overflow-y:auto}
+  .gate-scrim{background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(11,10,9,.8) 100%),linear-gradient(180deg,transparent 65%,var(--bg) 100%)}
+  .gate-page{border-left:0;padding:36px 26px 56px}.gate-page::before,.gate-page::after{display:none}
+  .gate-ru{margin-bottom:28px}
+}
+@media (prefers-reduced-motion:reduce){.gate-art img,.gate-scrim,.gate-inner>*{animation:none}}
+
+/* режим наблюдателя */
+.viewer-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 18px;padding:10px 18px;
+  border:1px solid var(--line-2);font-style:italic;font-size:17px;color:var(--muted)}
+.viewer-bar::before{content:"";width:9px;height:9px;background:var(--red);transform:rotate(45deg);flex:none}
+.viewer-bar span{flex:1}
+body.viewer textarea:disabled,body.viewer input:disabled,body.viewer select:disabled{opacity:.85;cursor:default}

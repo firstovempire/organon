@@ -149,7 +149,8 @@ const findItem = part => ITEMS.find(i => i.title.includes(part));
 
 // Облако (Supabase), если в config.js задан url; иначе локальный server.py
 const CFG = window.ORGANON_CONFIG || {};
-const CLOUD = CFG.url && window.makeCloud ? makeCloud({ url: CFG.url, key: CFG.key, fetch: (...a) => fetch(...a), storage: localStorage, now: Date.now }) : null;
+const CLOUD = CFG.url && window.makeCloud ? makeCloud({ url: CFG.url, key: CFG.key, owner: CFG.owner, fetch: (...a) => fetch(...a), storage: localStorage, now: Date.now }) : null;
+const viewing = () => !!(CLOUD && CLOUD.isViewer());
 const DOC_DEFAULTS = { state: {}, entries: [], topoi: [], "my-materials": [], feedback: {} };
 const SAVE_FAIL = CLOUD ? "Не удалось сохранить. Проверьте интернет и повторите." : "Не удалось сохранить. Проверьте, что окно «Запуск.bat» открыто, и повторите.";
 
@@ -168,7 +169,7 @@ const queues = {};
 let pendingSaves = 0;
 function saveMark(text) { document.querySelectorAll(".save-mark").forEach(el => { el.textContent = text; }); }
 function save(name, getValue) {
-  if (!online) return;
+  if (!online || viewing()) return;
   const q = queues[name] = queues[name] || { p: Promise.resolve() };
   if (!q.t) pendingSaves++;
   clearTimeout(q.t);
@@ -184,7 +185,7 @@ function flushOne(name, keepalive) {
   if (keepalive && CLOUD) { CLOUD.put(name, JSON.parse(body), { keepalive: true }).catch(() => {}); pendingSaves--; return; }
   if (keepalive) { fetch("/api/" + name, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: true }); pendingSaves--; return; }
   q.p = q.p.then(() => api(name, JSON.parse(body))).then(() => { showNotice(""); saveMark("сохранено"); })
-    .catch(e => { saveMark("не сохранено!"); if (e.auth) { online = false; renderLogin(); } else showNotice(SAVE_FAIL, "warn"); })
+    .catch(e => { saveMark("не сохранено!"); if (e.auth) { online = false; renderGate(); } else showNotice(SAVE_FAIL, "warn"); })
     .finally(() => { pendingSaves--; });
 }
 // Закрыли вкладку или переключились — дописать на диск немедленно, не дожидаясь паузы
@@ -204,26 +205,78 @@ function showNotice(text, kind) {
   n.textContent = text; n.dataset.kind = kind || ""; n.hidden = !text;
 }
 
-function renderLogin() {
+/* ---------- врата: вход и режим наблюдателя ----------
+   Полноэкранный слой поверх сайта: слева «Эмпирей» Доре, справа страница с формой. */
+function renderGate() {
   showNotice("");
-  const email = h("input", { type: "email", id: "login-email", autocomplete: "username", required: true });
-  const pass = h("input", { type: "password", id: "login-pass", autocomplete: "current-password", required: true });
-  const err = h("div", { class: "msg", "data-kind": "warn", hidden: true });
+  document.body.classList.add("gated");
+  const old = document.getElementById("gate");
+  if (old) old.remove();
+  const email = h("input", { type: "email", id: "gate-email", autocomplete: "username", required: true, placeholder: " " });
+  const pass = h("input", { type: "password", id: "gate-pass", autocomplete: "current-password", required: true, placeholder: " " });
+  const err = h("div", { class: "gate-err", role: "alert", hidden: true });
+  const enter = h("button", { type: "submit", class: "gate-enter" }, h("span", { text: "Войти" }));
+  const fail = text => { err.textContent = text; err.hidden = false; enter.disabled = false; };
+  const open = () => { gate.classList.add("leaving"); setTimeout(() => { gate.remove(); document.body.classList.remove("gated"); }, 600); load(); };
   const submit = async e => {
     e.preventDefault();
-    err.hidden = true;
-    try { await CLOUD.login(email.value.trim(), pass.value); load(); }
-    catch (x) { err.textContent = x.auth ? x.message : "Нет связи с базой. Проверьте интернет."; err.hidden = false; }
+    err.hidden = true; enter.disabled = true;
+    try { await CLOUD.login(email.value.trim(), pass.value); open(); }
+    catch (x) { fail(x.auth ? x.message : "Нет связи с базой. Проверьте интернет."); }
   };
-  document.getElementById("view").replaceChildren(h("form", { class: "login", onsubmit: submit },
-    h("div", { class: "field" }, h("label", { for: "login-email", text: "Почта" }), email),
-    h("div", { class: "field" }, h("label", { for: "login-pass", text: "Пароль" }), pass),
-    err,
-    h("div", { class: "btns" }, h("button", { type: "submit", class: "btn primary" }, "Войти"))));
+  const field = (id, label, input) => h("label", { class: "gate-field", for: id }, input, h("span", { text: label }));
+  const gate = h("div", { id: "gate", class: "gate" },
+    h("div", { class: "gate-art", "aria-hidden": "true" },
+      h("img", { src: "img/big-empyrean.jpg", alt: "" }),
+      h("div", { class: "gate-scrim" })),
+    h("div", { class: "gate-page" },
+      h("div", { class: "gate-inner" },
+        h("div", { class: "gate-eyebrow", text: "Liber · Ratio · Lumen" }),
+        h("h1", { class: "gate-brand", text: "Органон" }),
+        h("div", { class: "gate-rule", "aria-hidden": "true" }, h("i")),
+        h("div", { class: "gate-motto", text: "Procul este, profani" }),
+        h("div", { class: "gate-ru", text: "Прочь, непосвящённые" }),
+        h("form", { class: "gate-form", onsubmit: submit },
+          field("gate-email", "Почта", email),
+          field("gate-pass", "Пароль", pass),
+          err, enter),
+        h("div", { class: "gate-or" }, h("span", { text: "или" })),
+        h("button", { type: "button", class: "gate-viewer", onclick: () => { CLOUD.enterViewer(); open(); } },
+          h("span", { class: "gate-viewer-t", text: "Войти наблюдателем" }),
+          h("span", { class: "gate-viewer-s", text: "смотреть, не изменяя" })),
+        h("div", { class: "gate-cap", text: "Гюстав Доре, «Эмпирей». Иллюстрация к «Раю» Данте, песнь XXXI, 1868" }))));
+  document.body.append(gate);
+}
+
+/* Наблюдатель видит всё, но не меняет: поля отключены, кнопки записи скрыты.
+   Сохранения и так не уходят (save() молчит, база запрещает запись без входа) — это защита интерфейса. */
+const VIEW_NAV = "#day-pick, #mat-month, #film-month";
+const VIEW_HIDE = new Set(["Удалить", "Убрать", "Изменить", "Записать", "читать сейчас", "Частично", "Помню", "Забыл",
+  "Почитал — записать", "Нашёл ответ", "Закрыть вопрос", "Дописать рукописью", "другой"]);
+function lockView(root) {
+  root.querySelectorAll("textarea, input, select").forEach(el => { if (!el.matches(VIEW_NAV)) el.disabled = true; });
+  root.querySelectorAll("button.status").forEach(b => { b.disabled = true; });
+  root.querySelectorAll("button.btn").forEach(b => {
+    const t = b.textContent.trim();
+    if (VIEW_HIDE.has(t) || t.startsWith("+ ")) b.hidden = true;
+  });
+}
+function startViewer() {
+  document.body.classList.add("viewer");
+  if (!document.getElementById("viewer-bar")) {
+    document.getElementById("notice").before(h("div", { id: "viewer-bar", class: "viewer-bar" },
+      h("span", { text: "Режим наблюдателя · смотреть, не изменяя" }),
+      btn("Войти", () => { CLOUD.logout(); location.reload(); }, "ghost mini")));
+  }
+  for (const id of ["view", "modal-root"]) {
+    const root = document.getElementById(id);
+    lockView(root);
+    new MutationObserver(() => lockView(root)).observe(root, { childList: true, subtree: true });
+  }
 }
 
 async function load() {
-  if (CLOUD && !CLOUD.hasSession()) return renderLogin();
+  if (CLOUD && !CLOUD.hasSession() && !CLOUD.isViewer()) return renderGate();
   if (!CLOUD && location.protocol === "file:") {
     showNotice("Сайт открыт как файл, записи не сохранятся. Запустите «Запуск.bat» в папке phylosophy.", "warn");
     document.getElementById("view").replaceChildren(h("div", { class: "empty" }, "Запустите «Запуск.bat»: он откроет сайт по адресу http://localhost:8770"));
@@ -253,8 +306,9 @@ async function load() {
     if (!state.current || !BY_ID[state.current.main]) state.current = { ...(state.current || {}), main: (findItem("«О софистических опровержениях»") || ITEMS[0]).id };
     if (!BY_ID[state.current.fiction]) state.current.fiction = (findItem("«Царь-рыба»") || ITEMS.find(i => i.kind === "fiction")).id;
     if (fresh) saveState();
+    if (viewing()) startViewer();
   } catch (e) {
-    if (e.auth) return renderLogin();
+    if (e.auth) return renderGate();
     showNotice(CLOUD ? "Нет связи с базой. Проверьте интернет и обновите страницу." : "Сервер не отвечает. Запустите «Запуск.bat» и обновите страницу.", "warn");
     return;
   }
@@ -1347,7 +1401,7 @@ function renderRank() {
 /* Посвящение и лишение: полноэкранная сцена при смене ступени. */
 let ceremonyOpen = false;
 function maybeCeremony(k) {
-  if (ceremonyOpen || !online) return;
+  if (ceremonyOpen || !online || viewing()) return;
   if (document.querySelector("#modal-root > *")) return;
   const seen = state.rankSeen;
   if (seen === k) return;

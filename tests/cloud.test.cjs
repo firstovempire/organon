@@ -16,7 +16,7 @@ function setup(responses, startSession) {
     const r = typeof responses[key] === "function" ? responses[key]() : responses[key];
     return { ok: r.status < 300, status: r.status, json: async () => r.body };
   };
-  const cloud = makeCloud({ url: "https://x.supabase.co", key: "pk", fetch, storage, now: () => t });
+  const cloud = makeCloud({ url: "https://x.supabase.co", key: "pk", owner: "o1", fetch, storage, now: () => t });
   return { cloud, calls, store, tick: ms => { t += ms; } };
 }
 const TOKEN = { status: 200, body: { access_token: "a1", refresh_token: "r1", expires_in: 3600 } };
@@ -81,4 +81,40 @@ test("без сессии запрос не уходит в сеть", async () 
   const { cloud, calls } = setup({});
   await assert.rejects(cloud.get("state", {}), e => e.auth === true);
   assert.equal(calls.length, 0);
+});
+
+test("наблюдатель читает строки владельца без токена", async () => {
+  const { cloud, calls, store } = setup({ "docs?owner=eq.o1&name=eq.state": { status: 200, body: [{ body: { z: 3 } }] } });
+  cloud.enterViewer();
+  assert.equal(cloud.isViewer(), true);
+  assert.equal(store.get("organon.viewer"), "1");
+  assert.deepEqual(await cloud.get("state", {}), { z: 3 });
+  assert.equal(calls[0].opts.headers.Authorization, undefined);
+  assert.equal(calls[0].opts.headers.apikey, "pk");
+});
+
+test("наблюдатель не может записать: ошибка и ни одного запроса", async () => {
+  const { cloud, calls } = setup({});
+  cloud.enterViewer();
+  await assert.rejects(cloud.put("state", { x: 1 }), e => e.viewer === true);
+  assert.equal(calls.length, 0);
+});
+
+test("вход снимает режим наблюдателя, выход сбрасывает всё", async () => {
+  const { cloud, store } = setup({ "grant_type=password": TOKEN });
+  cloud.enterViewer();
+  await cloud.login("a@b.c", "pw");
+  assert.equal(cloud.isViewer(), false);
+  assert.equal(store.has("organon.viewer"), false);
+  cloud.logout();
+  assert.equal(cloud.hasSession(), false);
+  assert.equal(cloud.isViewer(), false);
+});
+
+test("режим наблюдателя без owner не включается", () => {
+  const store = new Map();
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+  const cloud = makeCloud({ url: "u", key: "k", fetch: async () => { throw new Error("сеть"); }, storage, now: () => 0 });
+  assert.throws(() => cloud.enterViewer());
+  assert.equal(cloud.isViewer(), false);
 });

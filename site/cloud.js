@@ -3,6 +3,7 @@
    Без зависимостей: работает в браузере (window.makeCloud) и в node (module.exports) для тестов. */
 (function (root) {
   const SESSION_KEY = "organon.session";
+  const VIEWER_KEY = "organon.viewer"; // устройство выбрало режим наблюдателя
   const SKEW_MS = 60 * 1000; // обновляем токен за минуту до истечения
 
   function authError(message) {
@@ -11,12 +12,20 @@
     return e;
   }
 
-  function makeCloud({ url, key, fetch, storage, now }) {
+  function viewerError() {
+    const e = new Error("Режим наблюдателя: изменения не сохраняются");
+    e.viewer = true;
+    return e;
+  }
+
+  // owner — id владельца: наблюдатель читает только его строки
+  function makeCloud({ url, key, owner, fetch, storage, now }) {
     let session = null;
     try { session = JSON.parse(storage.getItem(SESSION_KEY) || "null"); } catch (e) { session = null; }
 
     function keep(s) {
       session = s;
+      if (s) storage.removeItem(VIEWER_KEY);
       if (s) storage.setItem(SESSION_KEY, JSON.stringify(s));
       else storage.removeItem(SESSION_KEY);
     }
@@ -53,14 +62,20 @@
       if (!r.ok) { const e = new Error(`${what}: ${r.status}`); e.status = r.status; throw e; }
     }
 
+    const isViewer = () => !session && storage.getItem(VIEWER_KEY) === "1";
+
     async function get(name, fallback) {
-      const r = await fetch(`${url}/rest/v1/docs?name=eq.${encodeURIComponent(name)}&select=body`, { headers: headers(await token()) });
+      const q = `name=eq.${encodeURIComponent(name)}&select=body`;
+      const r = isViewer()
+        ? await fetch(`${url}/rest/v1/docs?owner=eq.${encodeURIComponent(owner)}&${q}`, { headers: { apikey: key } })
+        : await fetch(`${url}/rest/v1/docs?${q}`, { headers: headers(await token()) });
       check(r, name);
       const rows = await r.json();
       return rows.length ? rows[0].body : fallback;
     }
 
     async function put(name, value, opts) {
+      if (isViewer()) throw viewerError();
       const r = await fetch(`${url}/rest/v1/docs?on_conflict=owner,name`, {
         method: "POST",
         headers: { ...headers(await token()), Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -72,7 +87,9 @@
 
     return {
       login: (email, password) => auth("password", { email, password }),
-      logout: () => keep(null),
+      logout: () => { keep(null); storage.removeItem(VIEWER_KEY); },
+      enterViewer: () => { if (!owner) throw new Error("Не задан owner"); keep(null); storage.setItem(VIEWER_KEY, "1"); },
+      isViewer,
       hasSession: () => !!session,
       get,
       put,
