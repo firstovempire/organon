@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Органон</title>
+<link rel="icon" href="img/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="512x512" href="img/icon-512.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="theme-color" content="#0B0A09">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Triodion&family=UnifrakturMaguntia&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>html,body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<div class="page-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<aside id="side" class="side" aria-hidden="true"></aside>
+<div class="main">
+  <div class="wrap">
+    <header class="top">
+      <h1 class="brand">Органон</h1>
+      <div class="tagline">читать понемногу, думать всё больше</div>
+      <div id="day-box" class="progress"></div>
+      <a id="rank-box" class="rank-box" href="#rank"></a>
+    </header>
+    <nav class="seg nav" aria-label="Разделы">
+      <a href="#today">День</a><a href="#book">Книга</a><a href="#plan">Год</a><a href="#materials">Материалы</a><a href="#films">Фильмы</a><a href="#course">Программа</a>
+    </nav>
+    <div id="notice" class="msg" hidden></div>
+    <main id="view"><div class="empty">Загрузка…</div></main>
+  </div>
+</div>
+<div id="modal-root"></div>
+<script src="config.js"></script>
+<script src="cloud.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
