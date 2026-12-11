@@ -519,7 +519,7 @@ function viewDay() {
   const plan = dayPlan(key);
   parts.push(plan ? planPanel(key, plan) : noPlanPanel(key, rel));
   const prevRev = dayReview(prev);
-  const rc = recallPanel(key, rel === 0);
+  const rc = recallPanel(key, recallOpen(key));
   if (rc) parts.push(rc);
   if (prevRev) parts.push(reviewPanel(prevRev, `Разбор полётов · ${shortDate(prev)}`, false, prev));
   if (rel === 0) parts.push(threadPanel());
@@ -752,7 +752,7 @@ function reportText(key) {
       if (out.length) L.push("", "## " + t.title, ...out);
     }
   } else L.push("", "Плана на день не было.");
-  const rl = recallLogOn(key), rdue = key === iso(TODAY) ? recallDue(key) : [];
+  const rl = recallLogOn(key), rdue = recallOpen(key) ? recallDue(key) : [];
   if (rl.length || rdue.length) {
     L.push("", `ПОВТОРЕНИЕ (по ${RECALL_MIN} мин)`);
     for (const l of rl) { const pp = partById(l.id), uu = unitOfPart(l.id); L.push("", `### ${(uu && uu.book) || ""} ${pp ? pp.label : l.id} — ${RECALL_GRADE[l.grade]}`, l.text); }
@@ -1073,6 +1073,8 @@ const isFiction = u => !!u && ITEMS.some(i => i.kind === "fiction" && i.title.in
 const firstGap = id => (isFiction(unitOfPart(id)) ? 7 : 1);
 const citeQuote = n => h("blockquote", { class: "cite-q" }, h("p", { text: n.cite }), n.citePage ? h("cite", { text: "с. " + n.citePage }) : null);
 function recallRec(id) { state.recall = state.recall || {}; return (state.recall[id] = state.recall[id] || { stage: 0, log: [] }); }
+// Блок виден сегодня и в прошедших днях без разбора Claude (site/recall.js)
+const recallOpen = key => recallOpenOn(key, iso(TODAY), Object.keys(feedback.days || {}).filter(d => dayReview(d)));
 const recallLogOn = key => Object.entries(state.recall || {}).flatMap(([id, r]) => (r.log || []).filter(l => l.date === key).map(l => ({ id, ...l })));
 function recallDue(key, notes) {
   notes = notes || collectNotes();
@@ -1104,9 +1106,9 @@ function gradeRecall(id, key, grade, text) {
   else { r.stage = 0; r.next = isoAdd(key, 1); }
   saveState(); render();
 }
-function recallPanel(key, isToday) {
+function recallPanel(key, open) {
   const notes = collectNotes();
-  const due = isToday ? recallDue(key, notes) : [];
+  const due = open ? recallDue(key, notes) : [];
   const logged = recallLogOn(key);
   if (!due.length && !logged.length) return null;
   const cards = due.map(d => {
