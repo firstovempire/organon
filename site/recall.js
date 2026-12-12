@@ -13,12 +13,18 @@
     return !!last && key > last;
   }
 
+  // Какой день открыть при заходе: запомненный, пока Claude его не разобрал, иначе сегодня
+  function startDay(saved, today, reviewedDays) {
+    if (typeof saved !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(saved)) return today;
+    return recallOpenOn(saved, today, reviewedDays) ? saved : today;
+  }
+
   // Минуты повторения за день: введённое время, а если его нет — по perChapter на оценённую главу
   function recallMinutes(count, actual, perChapter) {
     const m = Number(actual) || 0;
     return m > 0 ? m : count * perChapter;
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { recallOpenOn, recallMinutes };
-  else { root.recallOpenOn = recallOpenOn; root.recallMinutes = recallMinutes; }
+  if (typeof module !== "undefined" && module.exports) module.exports = { recallOpenOn, recallMinutes, startDay };
+  else { root.recallOpenOn = recallOpenOn; root.recallMinutes = recallMinutes; root.startDay = startDay; }
 })(this);

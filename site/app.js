@@ -307,6 +307,7 @@ async function load() {
     if (!BY_ID[state.current.fiction]) state.current.fiction = (findItem("«Царь-рыба»") || ITEMS.find(i => i.kind === "fiction")).id;
     if (fresh) saveState();
     if (viewing()) startViewer();
+    restoreDay();
   } catch (e) {
     if (e.auth) return renderGate();
     showNotice(CLOUD ? "Нет связи с базой. Проверьте интернет и обновите страницу." : "Сервер не отвечает. Запустите «Запуск.bat» и обновите страницу.", "warn");
@@ -424,6 +425,15 @@ const ROUTES = ["today", "book", "plan", "materials", "films", "course", "rank"]
 function route() { const r = location.hash.slice(1); if (r === "notes" || r === "journal") return "book"; return ROUTES.includes(r) ? r : "today"; }
 let lastRoute = null;
 let viewDate = null; // null = сегодня
+// День, на котором стоял пользователь: открывается снова, пока Claude его не разобрал (site/recall.js)
+const DAY_KEY = "organon.day";
+function rememberDay(d) { try { if (d) localStorage.setItem(DAY_KEY, d); else localStorage.removeItem(DAY_KEY); } catch (e) { /* приватный режим */ } }
+function restoreDay() {
+  let saved = null;
+  try { saved = localStorage.getItem(DAY_KEY); } catch (e) { /* приватный режим */ }
+  const today = iso(TODAY), d = startDay(saved, today, reviewedDays());
+  viewDate = d === today ? null : d;
+}
 const curDay = () => viewDate || iso(TODAY);
 function render() {
   if (!online) return;
@@ -499,7 +509,7 @@ function viewDay() {
   const key = curDay(), todayKey = iso(TODAY), date = parse(key);
   const rel = diffDays(date, TODAY);
   const relLabel = { 0: "сегодня", [-1]: "вчера", [-2]: "позавчера", 1: "завтра" }[rel] || (rel < 0 ? `${-rel} дн. назад` : `через ${rel} дн.`);
-  const go = d => { viewDate = d === todayKey ? null : d; render(); };
+  const go = d => { viewDate = d === todayKey ? null : d; rememberDay(viewDate); render(); };
   const prev = iso(addDays(date, -1));
   const m = minutesOn(key), b = budget(key);
 
@@ -1076,7 +1086,8 @@ const firstGap = id => (isFiction(unitOfPart(id)) ? 7 : 1);
 const citeQuote = n => h("blockquote", { class: "cite-q" }, h("p", { text: n.cite }), n.citePage ? h("cite", { text: "с. " + n.citePage }) : null);
 function recallRec(id) { state.recall = state.recall || {}; return (state.recall[id] = state.recall[id] || { stage: 0, log: [] }); }
 // Блок виден сегодня и в прошедших днях без разбора Claude (site/recall.js)
-const recallOpen = key => recallOpenOn(key, iso(TODAY), Object.keys(feedback.days || {}).filter(d => dayReview(d)));
+const reviewedDays = () => Object.keys(feedback.days || {}).filter(d => dayReview(d));
+const recallOpen = key => recallOpenOn(key, iso(TODAY), reviewedDays());
 const recallLogOn = key => Object.entries(state.recall || {}).flatMap(([id, r]) => (r.log || []).filter(l => l.date === key).map(l => ({ id, ...l })));
 function recallDue(key, notes) {
   notes = notes || collectNotes();
