@@ -37,3 +37,22 @@ test("без единого разбора прошлые дни блока не
 test("разбор сегодняшнего дня не закрывает вчерашний", () => {
   assert.equal(recallOpenOn("2026-12-11", "2026-12-12", [...REVIEWED, "2026-12-12"]), true);
 });
+
+const { recallMinutes } = require(path.join(__dirname, "..", "site", "recall.js"));
+
+test("введённое время повторения заменяет расчёт по 5 минут на главу", () => {
+  assert.equal(recallMinutes(8, 26, 5), 26);
+});
+
+test("без введённого времени — по 5 минут на главу", () => {
+  assert.equal(recallMinutes(8, 0, 5), 40);
+  assert.equal(recallMinutes(8, undefined, 5), 40);
+});
+
+test("нет повторений и нет времени — ноль", () => {
+  assert.equal(recallMinutes(0, undefined, 5), 0);
+});
+
+test("время засчитывается, даже если ни одна глава ещё не оценена", () => {
+  assert.equal(recallMinutes(0, 12, 5), 12);
+});

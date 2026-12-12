@@ -173,6 +173,7 @@ button.chip:hover{color:var(--ink);border-color:var(--line-2)}
 .task.done .t-title{text-decoration:line-through;text-decoration-color:var(--red);color:var(--ash)}
 .t-side{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .t-side input.min-in{width:84px;padding:6px 10px;font-size:17px}
+.rc-min input.min-in{width:84px;padding:6px 10px;font-size:17px;margin-left:6px}
 @media (max-width:700px){.task{grid-template-columns:26px minmax(0,1fr)}.t-side{grid-column:2;justify-content:flex-start}}
 .min-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .min-row input[type=number]{width:84px}

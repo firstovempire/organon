@@ -348,7 +348,7 @@ function minutesOn(key) {
   let m = 0;
   for (const t of tasks) m += Number(taskState(key, t.id).min) || 0;
   for (const e of entries.filter(x => x.date === key)) if (!(e.taskId && tasks.some(t => t.id === e.taskId))) m += Number(e.minutes) || 0;
-  m += recallLogOn(key).length * RECALL_MIN;
+  m += recallMinutes(recallLogOn(key).length, taskState(key, RECALL_TASK).min, RECALL_MIN);
   return m;
 }
 function dayActive(key) {
@@ -754,7 +754,7 @@ function reportText(key) {
   } else L.push("", "Плана на день не было.");
   const rl = recallLogOn(key), rdue = recallOpen(key) ? recallDue(key) : [];
   if (rl.length || rdue.length) {
-    L.push("", `ПОВТОРЕНИЕ (по ${RECALL_MIN} мин)`);
+    { const rm = Number(taskState(key, RECALL_TASK).min) || 0; L.push("", `ПОВТОРЕНИЕ (по ${RECALL_MIN} мин)` + (rm ? ` · фактически ${rm} мин` : "")); }
     for (const l of rl) { const pp = partById(l.id), uu = unitOfPart(l.id); L.push("", `### ${(uu && uu.book) || ""} ${pp ? pp.label : l.id} — ${RECALL_GRADE[l.grade]}`, l.text); }
     if (rdue.length) L.push("", "Не повторено: " + rdue.map(d => `${(d.u && d.u.book) || ""} ${d.p.label}`).join("; "));
   }
@@ -1067,6 +1067,8 @@ const partById = id => { const u = unitOfPart(id); return u ? (u.parts || []).fi
 const RECALL_INT = [1, 3, 7, 21, 60];
 const RECALL_GRADE = { ok: "помню", part: "частично", miss: "забыл" };
 const RECALL_MIN = 5;
+// Фактические минуты повторения за день — state.plan[день][RECALL_TASK].min
+const RECALL_TASK = "recall";
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 const isoAdd = (key, n) => iso(addDays(parse(key), n));
 const isFiction = u => !!u && ITEMS.some(i => i.kind === "fiction" && i.title.includes(u.book || u.title));
@@ -1145,8 +1147,12 @@ function recallPanel(key, open) {
       h("span", {}, `${(u && u.book) || ""} ${p ? p.label : l.id}`),
       h("span", { class: "muted small", text: RECALL_GRADE[l.grade] + (r.done ? " · выучено" : r.next ? " · снова " + shortDate(r.next) : "") }));
   });
+  const minInput = h("input", { type: "number", min: "0", class: "min-in", id: "min-recall", "aria-label": "Минут на повторение фактически",
+    placeholder: String((due.length + logged.length) * RECALL_MIN), value: taskState(key, RECALL_TASK).min || "",
+    onchange: e => { taskRec(key, RECALL_TASK).min = Number(e.target.value) || 0; saveState(); render(); } });
   return h("section", { class: "panel recall" },
     h("div", { class: "panel-head" }, h("h2", { text: "Повторение" }),
+      h("label", { class: "muted small rc-min" }, "минут фактически ", minInput),
       due.length ? h("span", { class: "muted small", text: `${due.length} ${plural(due.length, "глава", "главы", "глав")} · ≈ ${due.length * RECALL_MIN} мин` }) : h("span", { class: "muted small", text: "на сегодня всё" })),
     due.length ? h("p", { class: "muted" }, "Сначала вспомни сам — без книги и без конспекта. Потом сверь с пересказом и честно оцени. Входит в план дня.") : null,
     cards,

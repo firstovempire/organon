@@ -13,6 +13,12 @@
     return !!last && key > last;
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { recallOpenOn };
-  else root.recallOpenOn = recallOpenOn;
+  // Минуты повторения за день: введённое время, а если его нет — по perChapter на оценённую главу
+  function recallMinutes(count, actual, perChapter) {
+    const m = Number(actual) || 0;
+    return m > 0 ? m : count * perChapter;
+  }
+
+  if (typeof module !== "undefined" && module.exports) module.exports = { recallOpenOn, recallMinutes };
+  else { root.recallOpenOn = recallOpenOn; root.recallMinutes = recallMinutes; }
 })(this);
