@@ -251,7 +251,7 @@ function renderGate() {
 /* Наблюдатель видит всё, но не меняет: поля отключены, кнопки записи скрыты.
    Сохранения и так не уходят (save() молчит, база запрещает запись без входа) — это защита интерфейса. */
 const VIEW_NAV = "#day-pick, #mat-month, #film-month";
-const VIEW_HIDE = new Set(["Удалить", "Убрать", "Изменить", "Записать", "читать сейчас", "Частично", "Помню", "Забыл",
+const VIEW_HIDE = new Set(["Удалить", "Убрать", "Изменить", "Записать", "читать сейчас", "Записал",
   "Почитал — записать", "Нашёл ответ", "Закрыть вопрос", "Дописать рукописью", "другой"]);
 function lockView(root) {
   root.querySelectorAll("textarea, input, select").forEach(el => { if (!el.matches(VIEW_NAV)) el.disabled = true; });
@@ -765,7 +765,7 @@ function reportText(key) {
   const rl = recallLogOn(key), rdue = recallOpen(key) ? recallDue(key) : [];
   if (rl.length || rdue.length) {
     { const rm = Number(taskState(key, RECALL_TASK).min) || 0; L.push("", `ПОВТОРЕНИЕ (по ${RECALL_MIN} мин)` + (rm ? ` · фактически ${rm} мин` : "")); }
-    for (const l of rl) { const pp = partById(l.id), uu = unitOfPart(l.id); L.push("", `### ${(uu && uu.book) || ""} ${pp ? pp.label : l.id} — ${RECALL_GRADE[l.grade]}`, l.text); }
+    for (const l of rl) { const pp = partById(l.id), uu = unitOfPart(l.id), g = (claudeGrades(l.id)[key] || {}).grade; L.push("", `### ${(uu && uu.book) || ""} ${pp ? pp.label : l.id} — ${g ? RECALL_GRADE[g] : "ждёт оценки"}`, l.text); }
     if (rdue.length) L.push("", "Не повторено: " + rdue.map(d => `${(d.u && d.u.book) || ""} ${d.p.label}`).join("; "));
   }
   const qNew = (state.questions || []).filter(q => q.date === key), qClosed = (state.questions || []).filter(q => q.closed === key);
@@ -1071,19 +1071,20 @@ function collectNotes() {
 const partById = id => { const u = unitOfPart(id); return u ? (u.parts || []).find(p => p.id === id) : null; };
 
 /* ---------- повторение глав ----------
-   state.recall[id части] = { stage, next, done, draft, log: [{ date, text, grade }] }.
-   Первый срок — на следующий день после первого пересказа, дальше 1 → 3 → 7 → 21 → 60 дней.
-   «Частично» — повторить завтра, «забыл» — этап сначала. Каждое повторение = 5 минут дня. */
-const RECALL_INT = [1, 3, 7, 21, 60];
+   state.recall[id части] = { draft, log: [{ date, text }] } — пишет сайт; оценку ставит Claude в /den:
+   feedback.days[дата].recall[id части] = { grade: ok|part|miss, note }. График — recallSchedule (site/recall.js):
+   1 → 3 → 7 → 21 → 60 дней; «частично» — завтра, «забыл» — этап сначала; без оценки глава ждёт разбора.
+   Каждое повторение = 5 минут дня. */
 const RECALL_GRADE = { ok: "помню", part: "частично", miss: "забыл" };
 const RECALL_MIN = 5;
 // Фактические минуты повторения за день — state.plan[день][RECALL_TASK].min
 const RECALL_TASK = "recall";
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
-const isoAdd = (key, n) => iso(addDays(parse(key), n));
 const isFiction = u => !!u && ITEMS.some(i => i.kind === "fiction" && i.title.includes(u.book || u.title));
-const firstGap = id => (isFiction(unitOfPart(id)) ? 7 : 1);
 const citeQuote = n => h("blockquote", { class: "cite-q" }, h("p", { text: n.cite }), n.citePage ? h("cite", { text: "с. " + n.citePage }) : null);
+// Оценки Claude по главе: { дата: { grade, note } }
+const claudeGrades = id => Object.fromEntries(Object.entries(feedback.days || {}).filter(([, d]) => d && d.recall && d.recall[id]).map(([k, d]) => [k, d.recall[id]]));
+const schedOf = (id, xs) => recallSchedule(((state.recall || {})[id] || {}).log, claudeGrades(id), xs[0].date, isFiction(unitOfPart(id)));
 function recallRec(id) { state.recall = state.recall || {}; return (state.recall[id] = state.recall[id] || { stage: 0, log: [] }); }
 // Блок виден сегодня и в прошедших днях без разбора Claude (site/recall.js)
 const reviewedDays = () => Object.keys(feedback.days || {}).filter(d => dayReview(d));
@@ -1096,27 +1097,18 @@ function recallDue(key, notes) {
     const p = partById(id);
     if (!p) continue;
     const r = (state.recall || {})[id] || {};
-    if (r.done) continue;
     if ((r.log || []).some(l => l.date === key)) continue;
-    const next = r.next || isoAdd(xs[0].date, firstGap(id));
-    if (next > key) continue;
-    out.push({ id, p, u: unitOfPart(id), xs, r, overdue: diffDays(parse(key), parse(next)) });
+    const sc = schedOf(id, xs);
+    if (sc.done || !sc.next || sc.next > key) continue;
+    out.push({ id, p, u: unitOfPart(id), xs, r, sc, overdue: diffDays(parse(key), parse(sc.next)) });
   }
   return out.sort((a, b) => b.overdue - a.overdue);
 }
-function gradeRecall(id, key, grade, text) {
+function saveRecall(id, key, text) {
   const r = recallRec(id);
   r.log = r.log || [];
-  r.log.push({ date: key, text, grade });
+  r.log.push({ date: key, text });
   delete r.draft;
-  if (isFiction(unitOfPart(id))) {
-    // художественное: одно смысловое повторение; «забыл» — ещё раз через неделю
-    if (grade === "miss") r.next = isoAdd(key, 7); else { r.done = true; r.next = null; }
-  } else if (grade === "ok") {
-    r.stage = (r.stage || 0) + 1;
-    if (r.stage >= RECALL_INT.length) { r.done = true; r.next = null; } else r.next = isoAdd(key, RECALL_INT[r.stage]);
-  } else if (grade === "part") r.next = isoAdd(key, 1);
-  else { r.stage = 0; r.next = isoAdd(key, 1); }
   saveState(); render();
 }
 function recallPanel(key, open) {
@@ -1135,28 +1127,32 @@ function recallPanel(key, open) {
       last.retell ? h("p", { class: "prose", text: last.retell }) : null,
       last.cite ? citeQuote(last) : null,
       last.qa.length ? h("ol", { class: "note-qa" }, last.qa.map(([q, x]) => h("li", {}, h("div", { class: "note-q", text: q }), h("div", { class: "prose", text: x })))) : null);
-    const grade = g => () => {
+    const record = () => {
       const text = area.value.trim();
-      if (!text) { area.focus(); showNotice("Сначала напиши, что вспомнил, — хотя бы одну фразу. Потом оценка.", "warn"); setTimeout(() => showNotice(""), 3500); return; }
-      gradeRecall(d.id, key, g, text);
+      if (!text) { area.focus(); showNotice("Сначала напиши, что вспомнил, — хотя бы одну фразу.", "warn"); setTimeout(() => showNotice(""), 3500); return; }
+      saveRecall(d.id, key, text);
     };
     return h("article", { class: "rc" },
       h("div", { class: "rc-head" },
         h("h3", {}, h("span", { class: "rc-book", text: (d.u && d.u.book) || "" }), " ", d.p.label),
-        h("span", { class: "rc-stage", text: (fic ? "одно повторение, о смысле" : `этап ${ROMAN[d.r.stage || 0]} из V`) + (d.overdue > 0 ? ` · просрочено на ${d.overdue} ${plural(d.overdue, "день", "дня", "дней")}` : "") })),
+        h("span", { class: "rc-stage", text: (fic ? "одно повторение, о смысле" : `этап ${ROMAN[d.sc.stage]} из V`) + (d.overdue > 0 ? ` · просрочено на ${d.overdue} ${plural(d.overdue, "день", "дня", "дней")}` : "") })),
       d.p.topic ? h("p", { class: "rc-topic", text: d.p.topic }) : null,
       area,
       h("div", { class: "btns" },
         btn("Сверить с пересказом", e => { answer.hidden = !answer.hidden; e.currentTarget.textContent = answer.hidden ? "Сверить с пересказом" : "Скрыть пересказ"; }, "ghost mini"),
-        h("span", { class: "rc-grades" }, btn("Помню", grade("ok"), "mini"), btn("Частично", grade("part"), "mini"), btn("Забыл", grade("miss"), "mini"))),
+        btn("Записал", record, "mini")),
       answer);
   });
   const doneRows = logged.map(l => {
-    const p = partById(l.id), u = unitOfPart(l.id), r = (state.recall || {})[l.id] || {};
+    const p = partById(l.id), u = unitOfPart(l.id), xs = notes[l.id];
+    const sc = xs ? schedOf(l.id, xs) : null, e = sc ? sc.entries.find(x => x.date === key) : null;
+    const g = e && e.grade;
+    const status = !g ? "ждёт разбора" : RECALL_GRADE[g] + (sc.done ? " · выучено" : sc.next ? " · снова " + shortDate(sc.next) : "");
     return h("li", { class: "rc-done" },
-      h("span", { class: "rc-mark " + l.grade }),
+      h("span", { class: "rc-mark " + (g || "wait") }),
       h("span", {}, `${(u && u.book) || ""} ${p ? p.label : l.id}`),
-      h("span", { class: "muted small", text: RECALL_GRADE[l.grade] + (r.done ? " · выучено" : r.next ? " · снова " + shortDate(r.next) : "") }));
+      h("span", { class: "muted small", text: status }),
+      e && e.note ? h("p", { class: "rc-note", text: e.note }) : null);
   });
   const minInput = h("input", { type: "number", min: "0", class: "min-in", id: "min-recall", "aria-label": "Минут на повторение фактически",
     placeholder: String((due.length + logged.length) * RECALL_MIN), value: taskState(key, RECALL_TASK).min || "",
@@ -1165,7 +1161,7 @@ function recallPanel(key, open) {
     h("div", { class: "panel-head" }, h("h2", { text: "Повторение" }),
       h("label", { class: "muted small rc-min" }, "минут фактически ", minInput),
       due.length ? h("span", { class: "muted small", text: `${due.length} ${plural(due.length, "глава", "главы", "глав")} · ≈ ${due.length * RECALL_MIN} мин` }) : h("span", { class: "muted small", text: "на сегодня всё" })),
-    due.length ? h("p", { class: "muted" }, "Сначала вспомни сам — без книги и без конспекта. Потом сверь с пересказом и честно оцени. Входит в план дня.") : null,
+    due.length ? h("p", { class: "muted" }, "Вспомни сам — без книги и без конспекта: главное различение, довод, вывод. Всю главу помнить не нужно. Оценку поставит Claude при разборе. Входит в план дня.") : null,
     cards,
     doneRows.length ? h("ul", { class: "rc-list" }, doneRows) : null);
 }
@@ -1249,10 +1245,10 @@ function notesSection(u, notes) {
     const xs = notes[p.id] || [];
     if (!xs.length) { gap.push(p); continue; }
     flushGap();
-    const r = (state.recall || {})[p.id] || {};
-    const due = r.next || isoAdd(xs[0].date, firstGap(p.id)), late = due < iso(TODAY);
-    const when = (late ? "просрочено с " : "") + shortDate(due);
-    const recallInfo = r.done ? "выучено" : (r.log || []).length ? `повторений ${r.log.length} · снова ${when}` : "повторение " + (late ? when : shortDate(due));
+    const sc = schedOf(p.id, xs), n = sc.entries.length;
+    const due = sc.next, late = !!due && due < iso(TODAY);
+    const when = (late ? "просрочено с " : "") + (due ? shortDate(due) : "");
+    const recallInfo = sc.done ? "выучено" : sc.pending ? `повторений ${n} · ждёт разбора` : n ? `повторений ${n} · снова ${when}` : "повторение " + when;
     out.push(h("article", { class: "note" },
       h("div", { class: "note-head" },
         h("h3", { text: p.label }),
